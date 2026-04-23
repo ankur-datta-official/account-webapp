@@ -1,0 +1,18 @@
+   ▲ Next.js 15.5.15
+   - Local:        http://127.0.0.1:3000
+   - Network:      http://127.0.0.1:3000
+   - Environments: .env.local
+
+ ✓ Starting...
+ ✓ Ready in 7.5s
+ ○ Compiling /middleware ...
+ ✓ Compiled /middleware in 4.2s (167 modules)
+ ○ Compiling / ...
+ ✓ Compiled / in 16.6s (595 modules)
+ GET / 200 in 20106ms
+ ✓ Compiled in 805ms (363 modules)
+ ✓ Compiled in 626ms (368 modules)
+ GET / 200 in 1353ms
+ GET / 200 in 89ms
+ GET / 200 in 416ms
+ GET / 200 in 128ms

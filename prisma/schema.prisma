@@ -1,0 +1,284 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum BranchStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SessionStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+enum AccountCategory {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+enum NormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum VoucherStatus {
+  DRAFT
+  POSTED
+}
+
+model Organization {
+  id           String   @id @default(cuid())
+  name         String
+  legalName    String?
+  slug         String   @unique
+  taxId        String?
+  baseCurrency String   @default("USD")
+  timezone     String   @default("UTC")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  branches    Branch[]
+  memberships Membership[]
+  roles       Role[]
+  permissions Permission[]
+  sessions    Session[]
+  accounts    Account[]
+  vouchers    Voucher[]
+
+  @@map("organizations")
+}
+
+model Account {
+  id             String          @id @default(cuid())
+  organizationId String
+  parentId       String?
+  code           String
+  name           String
+  category       AccountCategory
+  normalBalance  NormalBalance
+  isPostable     Boolean         @default(true)
+  status         AccountStatus   @default(ACTIVE)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       Account?     @relation("AccountHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children     Account[]    @relation("AccountHierarchy")
+  voucherLines VoucherLine[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@index([parentId])
+  @@index([category])
+  @@index([status])
+  @@map("accounts")
+}
+
+model Branch {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  code           String
+  status         BranchStatus @default(ACTIVE)
+  addressLine1   String?
+  addressLine2   String?
+  city           String?
+  state          String?
+  postalCode     String?
+  country        String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships  Membership[]
+  sessions     Session[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("branches")
+}
+
+model User {
+  id             String     @id @default(cuid())
+  supabaseUserId String?    @unique
+  email          String     @unique
+  passwordHash   String?
+  firstName      String
+  lastName       String
+  status         UserStatus @default(ACTIVE)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  memberships Membership[]
+  sessions    Session[]
+  createdVouchers Voucher[] @relation("VoucherCreatedBy")
+  postedVouchers  Voucher[] @relation("VoucherPostedBy")
+
+  @@map("users")
+}
+
+model Membership {
+  id             String           @id @default(cuid())
+  organizationId String
+  userId         String
+  branchId       String?
+  roleId         String
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  role         Role         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@index([branchId])
+  @@index([roleId])
+  @@map("memberships")
+}
+
+model Role {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  key            String
+  description    String?
+  isSystem       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  memberships     Membership[]
+  rolePermissions RolePermission[]
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+  @@map("roles")
+}
+
+model Permission {
+  id             String   @id @default(cuid())
+  organizationId String
+  key            String
+  name           String
+  description    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rolePermissions RolePermission[]
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String   @id @default(cuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model Session {
+  id               String        @id @default(cuid())
+  organizationId   String
+  userId           String
+  branchId         String?
+  refreshTokenHash String
+  status           SessionStatus @default(ACTIVE)
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([branchId])
+  @@index([status])
+  @@map("sessions")
+}
+
+model Voucher {
+  id             String        @id @default(cuid())
+  organizationId String
+  voucherNo      String
+  voucherDate    DateTime
+  narration      String?
+  status         VoucherStatus @default(DRAFT)
+  postedAt       DateTime?
+  createdById    String?
+  postedById     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?         @relation("VoucherCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  postedBy     User?         @relation("VoucherPostedBy", fields: [postedById], references: [id], onDelete: SetNull)
+  lines        VoucherLine[]
+
+  @@unique([organizationId, voucherNo])
+  @@index([organizationId, voucherDate])
+  @@index([organizationId, status])
+  @@map("vouchers")
+}
+
+model VoucherLine {
+  id          String  @id @default(cuid())
+  voucherId   String
+  accountId   String
+  description String?
+  debit       Decimal @default(0) @db.Decimal(18, 2)
+  credit      Decimal @default(0) @db.Decimal(18, 2)
+  lineNo      Int
+
+  voucher Voucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([voucherId])
+  @@index([accountId])
+  @@map("voucher_lines")
+}
